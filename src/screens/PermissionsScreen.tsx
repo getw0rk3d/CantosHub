@@ -150,11 +150,21 @@ export default function PermissionsScreen() {
       </SectionCard>
 
       <SectionCard
-        title="Extras · PRO access (optional)"
+        title="PRO access (optional)"
         right={
           shizuku ? (
             <Badge
-              text={shizuku.granted ? 'ON' : shizuku.builtIn?.paired && !shizuku.builtIn.wifi ? 'PAUSED · NO WI-FI' : shizuku.builtIn?.paired || shizuku.available ? 'NOT CONNECTED' : 'OFF'}
+              text={
+                shizuku.granted
+                  ? shizuku.via === 'shizuku'
+                    ? 'ON · UNTIL RESTART'
+                    : 'ON · THIS WI-FI'
+                  : shizuku.builtIn?.paired && !shizuku.builtIn.wifi
+                  ? 'PAUSED · NO WI-FI'
+                  : shizuku.builtIn?.paired || shizuku.available
+                  ? 'NOT CONNECTED'
+                  : 'OFF'
+              }
               color={shizuku.granted ? colors.accent : shizuku.builtIn?.paired || shizuku.available ? colors.warn : colors.textDim}
             />
           ) : undefined
@@ -180,14 +190,17 @@ export default function PermissionsScreen() {
           <Text key={t} style={styles.step}>•  {t}</Text>
         ))}
         <Text style={[styles.note, { marginTop: spacing.sm }]}>
-          The built-in connection works on Wi-Fi (Wireless debugging). Playing on mobile data?
-          The Shizuku app keeps PRO working there once you start it on Wi-Fi.
+          Android only runs Wireless debugging on Wi-Fi, and switches it off when the phone
+          changes network. With the free Shizuku app installed, CantosHub starts it for you on
+          Wi-Fi and PRO then stays on everywhere, mobile data too, until the phone restarts.
         </Text>
 
         {shizuku?.granted ? (
           <>
             <Text style={[styles.note, styles.grantedNote]}>
-              ✓ Connected{shizuku.via === 'shizuku' ? ' (Shizuku)' : ''} — PRO options are unlocked in Profiles.
+              {shizuku.via === 'shizuku'
+                ? '✓ On until restart (Shizuku). PRO options are unlocked in Profiles.'
+                : '✓ Connected on this Wi-Fi. PRO options are unlocked in Profiles.'}
             </Text>
             <View style={styles.setupBtn}>
               <PrimaryButton title="PRO access settings" variant="outline" onPress={() => setSetupOpen(true)} />

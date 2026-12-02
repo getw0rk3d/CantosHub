@@ -32,8 +32,16 @@ import java.util.concurrent.TimeUnit
  * commands as "shell" - the same level Shizuku gives. Pairing happens in AdbPairingService.
  *
  * After the first connection CantosHub grants itself WRITE_SECURE_SETTINGS, so after a
- * restart (or when Wi-Fi comes back) it can switch Wireless debugging on again by itself and
- * reconnect - no taps, no new pairing. Wireless debugging itself still needs Wi-Fi.
+ * restart (or on another Wi-Fi) it can switch Wireless debugging on again by itself and
+ * reconnect - no new pairing. Wireless debugging itself still needs Wi-Fi.
+ *
+ * A NEW connection is only made while CantosHub is on screen ([mayConnect]) or the user tapped
+ * a button for it. Android switches Wireless debugging off whenever the phone changes network,
+ * and CantosHub's process lives on in the background (the Kids lock helper keeps it alive), so
+ * reconnecting from the background made Android's "Wireless debugging connected" alert - and on
+ * a new network its "Allow wireless debugging on this network?" dialog - pop up every time the
+ * phone joined another Wi-Fi (the car's Android Auto adapter, work, a friend's...). In the
+ * background CantosHub only uses a connection that's already open, or Shizuku (ProKeeper).
  *
  * Built on libadb-android (MuntashirAkon, used under its Apache-2.0 option).
  */
@@ -44,10 +52,10 @@ object AdbShell {
   private const val RETRY_AFTER_MS = 30_000L
 
   // Android pops its own "Wireless debugging connected" alert (it can't be made silent) every
-  // time a device connects. So CantosHub connects only when a PRO command needs it and then
-  // stays connected: the alert pops once and sits quietly in the shade. Letting go after a
-  // minute idle (1.3.6) made it pop again for every boost, game switch and Kids Mode.
-  // The connection ends by itself when Wi-Fi goes (MainApplication.watchWifi) or on restart.
+  // time a device connects. So CantosHub stays connected once it has connected: the alert pops
+  // once and sits quietly in the shade. Letting go after a minute idle (1.3.6) made it pop again
+  // for every boost, game switch and Kids Mode. The connection ends by itself when the phone
+  // leaves that Wi-Fi (MainApplication.watchWifi) or restarts, and when Shizuku takes over.
 
   private val lock = Any()
   private val connectLock = Any()
@@ -124,26 +132,39 @@ object AdbShell {
   }
 
   /**
-   * Built-in PRO can run now: connected, or paired and able to connect on demand (on Wi-Fi,
-   * Wireless debugging on or CantosHub allowed to switch it on, and no failed try just now).
+   * A new connection may be made now: CantosHub's own screen is in front. Never from the
+   * background - see the class comment. (Buttons the user taps pass force instead.)
+   */
+  fun mayConnect(): Boolean = MainActivity.resumed
+
+  /**
+   * Built-in PRO can run now: connected, or (while CantosHub is on screen) paired and able to
+   * connect on demand (on Wi-Fi, Wireless debugging on or CantosHub allowed to switch it on,
+   * and no failed try just now). In the background only an open connection counts.
    */
   fun ready(): Boolean {
     val c = appCtx ?: return isConnected()
     // Connected but off Wi-Fi: that connection is gone (it stays open between commands now).
     if (isConnected() && onWifi(c)) return true
+    if (!mayConnect()) return false
     return isPaired(c) && onWifi(c) && (wirelessOn(c) || canAutoStart(c)) &&
       System.currentTimeMillis() - lastFail > RETRY_AFTER_MS
   }
 
   /**
-   * Blocking: connect if paired and not connected yet - only when a command needs it, one try
-   * at a time (two at once each made a connection, and each connection pops Android's alert).
-   * Switches Wireless debugging on first when it's off and CantosHub may (Wi-Fi only). After a
-   * failed try, waits 30 s before the next unless [force].
+   * Blocking: connect if paired and not connected yet - only while CantosHub is on screen
+   * (or [force], a button the user tapped), one try at a time (two at once each made a
+   * connection, and each connection pops Android's alert). Switches Wireless debugging on first
+   * when it's off and CantosHub may (Wi-Fi only). After a failed try, waits 30 s before the next
+   * unless [force].
    */
   fun connect(ctx: Context, force: Boolean = false, timeoutMs: Long = 8_000): Boolean = synchronized(connectLock) {
     if (isConnected()) return true
     if (!isPaired(ctx)) return false
+    if (!force && !mayConnect()) {
+      android.util.Log.i("CantosHubPro", "built-in connect skipped: CantosHub isn't on screen")
+      return false
+    }
     if (!force && System.currentTimeMillis() - lastFail < RETRY_AFTER_MS) return false
     if (!wirelessOn(ctx)) {
       if (!canAutoStart(ctx) || !onWifi(ctx)) return false
@@ -164,6 +185,7 @@ object AdbShell {
       false
     }
     lastFail = if (ok) 0L else System.currentTimeMillis()
+    android.util.Log.i("CantosHubPro", if (ok) "built-in connected" else "built-in connect failed")
     if (ok) {
       // So next time (a restart, Wi-Fi back) CantosHub can switch Wireless debugging on itself.
       if (!canAutoStart(ctx)) {
@@ -175,6 +197,7 @@ object AdbShell {
   }
 
   fun disconnect() {
+    if (isConnected()) android.util.Log.i("CantosHubPro", "built-in disconnected")
     try {
       synchronized(lock) { manager }?.disconnect()
     } catch (e: Exception) {

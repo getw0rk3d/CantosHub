@@ -23,7 +23,10 @@ class MainActivity : ReactActivity() {
   override fun onResume() {
     super.onResume()
     resumed = true
-    HiddenApps.rehideClosed(this) // back from a hidden game: hide it again once it has closed
+    // The one moment PRO may connect (never from the background): Shizuku if it's running,
+    // else the built-in connection, starting Shizuku over it when it's installed. Then owed
+    // work runs - e.g. a hidden game played from here is hidden again once it has closed.
+    ProKeeper.onAppInFront(this)
   }
 
   override fun onPause() {

@@ -57,8 +57,8 @@ export type BoostProfile = {
 /** CantosHub's own Wireless debugging connection (no Shizuku app). */
 export type BuiltInShell = {
   paired: boolean; // paired once with Wireless debugging
-  connected: boolean; // connected right now (only while CantosHub is running commands)
-  ready: boolean; // PRO features work: connected, or able to connect when needed (on Wi-Fi)
+  connected: boolean; // connected right now (opened when CantosHub is on screen, kept until the network changes)
+  ready: boolean; // PRO features work: connected, or able to connect now (CantosHub open, on Wi-Fi)
   devOptions: boolean; // Developer options are on
   wireless: boolean; // Wireless debugging is on
   wifi: boolean; // on Wi-Fi now (Wireless debugging needs it)
@@ -74,7 +74,29 @@ export type ShizukuStatus = {
   shizukuGranted?: boolean;
   via?: 'shizuku' | 'builtin' | null;
   builtIn?: BuiltInShell;
+  keeper?: ProKeeper;
 };
+
+/**
+ * "Keep PRO on until restart": CantosHub starts the Shizuku app's helper over its own
+ * connection, which then keeps PRO on through any Wi-Fi or mobile data until a restart.
+ */
+export type ProKeeper = {
+  shizukuInstalled: boolean;
+  autoStart: boolean; // start it by itself whenever CantosHub opens
+  shizukuAsleep?: boolean; // Samsung put the Shizuku app to sleep: it can't show its Allow pop-up until opened once
+  state: 'idle' | 'connecting' | 'starting' | 'started' | 'failed';
+};
+
+/** What startShizukuNow did. */
+export type ProBringUp =
+  | 'shizuku' // PRO until restart
+  | 'builtin' // PRO on this Wi-Fi only (Shizuku not installed or didn't start)
+  | 'needsPermission' // Shizuku is up: allow CantosHub in its dialog
+  | 'notPaired'
+  | 'noWifi'
+  | 'failed'
+  | 'busy';
 
 export type InstalledApp = {
   packageName: string;
@@ -168,6 +190,9 @@ type NativeShape = {
   startBuiltInPairing(): Promise<boolean>;
   stopBuiltInPairing(): Promise<boolean>;
   reconnectBuiltIn(): Promise<boolean>;
+  startShizukuNow(): Promise<ProBringUp>;
+  setAutoShizuku(on: boolean): Promise<boolean>;
+  setBoostOverlay(show: boolean): Promise<boolean>;
   applyShizukuProfile(profileJson: string): Promise<boolean>;
   revertShizukuProfile(): Promise<boolean>;
   listInstalledApps(): Promise<InstalledApp[]>;
@@ -507,6 +532,24 @@ export const CantosHub = {
   async reconnectBuiltIn(): Promise<boolean> {
     if (!native) return false;
     return native.reconnectBuiltIn();
+  },
+
+  /** Start the Shizuku app's helper now over CantosHub's own connection (PRO until restart). */
+  async startShizukuNow(): Promise<ProBringUp> {
+    if (!native) return 'failed';
+    return native.startShizukuNow();
+  },
+
+  /** Start Shizuku by itself whenever CantosHub opens. */
+  async setAutoShizuku(on: boolean): Promise<boolean> {
+    if (!native) return true;
+    return native.setAutoShizuku(on);
+  },
+
+  /** Show or hide the HUD of a running boost (no restart). */
+  async setBoostOverlay(show: boolean): Promise<boolean> {
+    if (!native) return true;
+    return native.setBoostOverlay(show);
   },
 
   async applyShizukuProfile(profile: BoostProfile): Promise<boolean> {

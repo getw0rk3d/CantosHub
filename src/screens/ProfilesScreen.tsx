@@ -194,7 +194,7 @@ function ProfileCard({
       {/* Pro tier (Shizuku) */}
       <View style={styles.proHeader}>
         <ProBadge />
-        <Text style={styles.proTitle}>  Needs Shizuku</Text>
+        <Text style={styles.proTitle}>{shizukuGranted ? '  PRO access is on' : '  Needs PRO access'}</Text>
         {!shizukuGranted && <Text style={styles.proLocked}>Set up in Access →</Text>}
       </View>
 

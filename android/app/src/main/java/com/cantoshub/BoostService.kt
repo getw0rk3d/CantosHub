@@ -42,6 +42,7 @@ class BoostService : Service() {
     const val ACTION_START_AUTO = "com.cantoshub.action.START_AUTO"
     const val ACTION_STOP = "com.cantoshub.action.STOP"
     const val ACTION_UPDATE_PROFILES = "com.cantoshub.action.UPDATE_PROFILES"
+    const val ACTION_SET_OVERLAY = "com.cantoshub.action.SET_OVERLAY"
     const val EXTRA_PROFILE = "profile"
     const val EXTRA_PROFILES = "profiles"
     const val EXTRA_OVERLAY = "overlay"
@@ -178,6 +179,17 @@ class BoostService : Service() {
           // Auto's state lives on the watch thread.
           if (auto) workHandler?.post { onProfilesEdited(list, json) } ?: onProfilesEdited(list, json)
           else onProfilesEdited(list, json)
+        }
+        return START_STICKY
+      }
+      ACTION_SET_OVERLAY -> {
+        // The HUD switched on or off mid-boost: just show or hide it. ("Stop & start a boost to
+        // apply" before - and a restart undoes and re-applies every setting.)
+        if (isRunning) {
+          showOverlay = intent.getBooleanExtra(EXTRA_OVERLAY, false)
+          rememberStart(if (auto) ACTION_START_AUTO else ACTION_START, null, intent)
+          startOverlayIfNeeded()
+          if (showOverlay || auto) startWorker() else workHandler?.removeCallbacks(tick)
         }
         return START_STICKY
       }
@@ -596,8 +608,11 @@ class BoostService : Service() {
         } else if (pkg == lastFpsPkg && lastFrames in 0..frames && lastFramesAt > 0L) {
           val dt = (now - lastFramesAt) / 1000.0
           if (dt > 0.3) {
-            currentFps = ((frames - lastFrames) / dt).roundToInt()
-            StatsStore.recordFps(this, pkg, currentFps)
+            val fps = ((frames - lastFrames) / dt).roundToInt()
+            // A screen that barely redraws (a frame or two in 8 s) isn't a frame rate: hide it
+            // rather than show "0 fps", and keep it out of the game's average FPS.
+            currentFps = if (fps >= 1) fps else -1
+            if (fps >= 1) StatsStore.recordFps(this, pkg, fps)
           }
         } else {
           currentFps = -1

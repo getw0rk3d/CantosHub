@@ -4,6 +4,12 @@
  * the installed build.
  */
 export const CHANGELOG: Record<string, string> = {
+  '1.3.9':
+    '• PRO now stays on until you restart the phone. If the free Shizuku app is installed, CantosHub starts it for you when you open CantosHub on Wi-Fi (nothing to set up in Shizuku; it asks once if CantosHub may use it). PRO then keeps working on mobile data and on any Wi-Fi, and the “Wireless debugging connected” alert goes away. You can switch this off in Access → PRO access.' +
+    '\n• No more Wireless debugging pop-ups when your phone joins another Wi-Fi (car, work, a friend’s). CantosHub never reconnects in the background now, only when you open it.' +
+    '\n• Boosts and games whose profile has nothing PRO in it (no lower resolution, no frozen apps) no longer open PRO access at all.' +
+    '\n• Auto by game and the overlay HUD switch over right away during a boost. No more stop and start.' +
+    '\n• The PRO badge says what you have: ON · UNTIL RESTART (Shizuku) or ON · THIS WI-FI.',
   '1.3.8':
     '• Hidden apps keep their notifications. When you hide games or Kids apps you now choose: Keep notifications (recommended) hides them with your Home screen’s own Hide apps, so they stay switched on and their notifications, messages and Play Store updates keep coming, or Switch off, the stricter hide from before (no notifications while hidden). They live in CantosHub either way.' +
     '\n• Apps CantosHub switched off can get their notifications back: tap Turn notifications on (Games tab, Kids tab, or a game’s More menu). They’re switched back on and you hide them on your Home screen in one step.' +

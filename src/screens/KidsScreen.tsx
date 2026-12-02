@@ -187,7 +187,7 @@ export default function KidsScreen({ onGoPermissions }: { onGoPermissions: () =>
     if (!kids?.strongLock && !kids?.a11yLock) {
       Alert.alert(
         'Notification shade stays open',
-        'Without Kids lock (or Shizuku) Android lets your kid pull down the notification shade and quick settings. Turn on Kids lock first for a full lock.',
+        'Without Kids lock (or PRO access) Android lets your kid pull down the notification shade and quick settings. Turn on Kids lock first for a full lock.',
         [
           { text: 'Turn on Kids lock', onPress: startLockSetup },
           { text: 'Start anyway', onPress: withHome },
@@ -346,11 +346,11 @@ export default function KidsScreen({ onGoPermissions }: { onGoPermissions: () =>
         )}
       </SectionCard>
 
-      <SectionCard title="Kids lock (no Shizuku needed)">
+      <SectionCard title="Kids lock (no PRO needed)">
         <Text style={styles.dim}>
           {kids?.a11yLock
             ? 'On. Works on mobile data too: closes the notification shade and Samsung Wallet’s swipe-up card, and always brings your kid back to their apps.'
-            : 'Shizuku needs Wi-Fi to start, so on mobile data the lock is weaker. Turn on Kids lock for a strong lock anywhere — CantosHub walks you through it. It does nothing while Kids Mode is off.'}
+            : 'PRO access needs Wi-Fi to start, so on mobile data (or after a restart) the lock can be weaker. Turn on Kids lock for a strong lock anywhere — CantosHub walks you through it. It does nothing while Kids Mode is off.'}
         </Text>
         {!kids?.a11yLock && (
           <View style={{ marginTop: spacing.md }}>
@@ -390,7 +390,7 @@ export default function KidsScreen({ onGoPermissions }: { onGoPermissions: () =>
               : '• For a stronger lock (no notification shade or Recents), turn on Kids lock above.'}
           {kids?.gestureNav
             ? '\n• Home: swiping up to go Home brings your kid straight back to the kids screen.'
-            : kids?.strongLock ? '' : '\n• Home button: when you start Kids Mode, CantosHub asks Android to make the kids screen your Home app (you confirm it). After you unlock, CantosHub opens the Default home app list so you can switch back with one tap. No Shizuku needed.'}
+            : kids?.strongLock ? '' : '\n• Home button: when you start Kids Mode, CantosHub asks Android to make the kids screen your Home app (you confirm it). After you unlock, CantosHub opens the Default home app list so you can switch back with one tap. No PRO needed.'}
           {kids?.strongLock
             ? '\n• Videos don’t float: YouTube and other video apps can’t go picture-in-picture, and they close when your kid leaves them.\n• When you unlock, the apps your kid used are closed and cleared from Recents.'
             : kids?.a11yLock

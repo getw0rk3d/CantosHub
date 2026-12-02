@@ -191,6 +191,9 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 16,
     fontWeight: '700',
+    // A long title wraps instead of pushing the badge beside it off the card.
+    flexShrink: 1,
+    marginRight: spacing.sm,
   },
   row: {
     flexDirection: 'row',

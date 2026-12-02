@@ -168,7 +168,7 @@ export default function DashboardScreen({
       const freeGb = (r.availMem / 1073741824).toFixed(1);
       setCleanMsg(
         r.targeted < 0
-          ? `Android 14 and newer only let CantosHub close other apps through Shizuku (PRO). ${freeGb} GB free right now.`
+          ? `Android 14 and newer only let CantosHub close other apps with PRO access. ${freeGb} GB free right now.`
           : freedMb > 0
           ? `Closed ${r.targeted} background apps · freed ~${freedMb} MB · ${freeGb} GB free`
           : `Closed ${r.targeted} background apps · ${freeGb} GB free`,
@@ -209,7 +209,7 @@ export default function DashboardScreen({
       if (i >= pkgs.length) { store.refreshGameBooster(); return; }
       Alert.alert(
         `Turn Samsung's booster back on (${i + 1} of ${pkgs.length})`,
-        'Without Shizuku CantosHub can’t switch it back itself. On the next screen tap Enable, then come back here.',
+        'Without PRO access CantosHub can’t switch it back itself. On the next screen tap Enable, then come back here.',
         [
           { text: 'Not now', style: 'cancel' },
           {
@@ -234,7 +234,7 @@ export default function DashboardScreen({
       setBoosterMsg(null);
       const ok = await store.blockGameBooster(v);
       if (!ok) {
-        setBoosterMsg('Needs Shizuku to change this.');
+        setBoosterMsg('Needs PRO access to change this (Access tab).');
       } else {
         setBoosterMsg(
           v
@@ -316,8 +316,8 @@ export default function DashboardScreen({
       {!!store.shizuku?.builtIn?.paired && !store.shizuku.granted && !store.shizuku.builtIn.wifi && (
         <Pressable style={styles.notice} onPress={onGoPermissions}>
           <Text style={styles.noticeText}>
-            PRO access is paused: no Wi-Fi. It comes back by itself on Wi-Fi. Playing on mobile
-            data? Use Shizuku — tap to see how.
+            PRO access is paused: no Wi-Fi. Open CantosHub on Wi-Fi and it reconnects. To keep
+            PRO on with mobile data until a restart, use Shizuku. Tap to see how.
           </Text>
         </Pressable>
       )}
@@ -420,16 +420,13 @@ export default function DashboardScreen({
         />
         <ToggleRow
           label="Show overlay HUD"
-          description={store.shizuku?.granted ? "FPS · battery · thermal · RAM on top of your game" : "Battery · thermal · RAM on top of your game (live FPS is PRO: needs Shizuku)"}
+          description={store.shizuku?.granted ? "FPS · battery · thermal · RAM on top of your game" : "Battery · thermal · RAM on top of your game (live FPS needs PRO access)"}
           value={showOverlay}
           onValueChange={store.setShowOverlay}
           locked={!!permissions && !permissions.overlay}
           lockedHint="Needs Display-over-apps"
           onPressLocked={onGoPermissions}
         />
-        {boostRunning && (
-          <Text style={styles.modeHint}>Stop & start a boost to apply mode changes.</Text>
-        )}
       </SectionCard>
 
       {/* PRO changes still in place that only Shizuku can undo */}
@@ -442,7 +439,7 @@ export default function DashboardScreen({
             ].filter(Boolean).join(' and ')}
             {store.shizuku?.granted
               ? ' — PRO access is back, putting it all back now…'
-              : ' — PRO access stopped before CantosHub could undo it (for example after a restart). Once it’s back (on Wi-Fi CantosHub reconnects by itself, or start Shizuku) everything is put back.'}
+              : ' — PRO access stopped before CantosHub could undo it (for example after a restart). Once it’s back (open CantosHub on Wi-Fi, or start Shizuku) everything is put back.'}
           </Text>
           {!store.shizuku?.granted && (
             <View style={styles.freeBtn}>
@@ -477,7 +474,7 @@ export default function DashboardScreen({
           label="Auto-free RAM on boost"
           description={
             freeRamNeedsPro
-              ? 'Close background apps when a game launches. On Android 14 and newer this needs Shizuku'
+              ? 'Close background apps when a game launches. On Android 14 and newer this needs PRO access'
               : 'Close background apps automatically when a game launches'
           }
           value={store.freeRamOnBoost}
@@ -510,7 +507,7 @@ export default function DashboardScreen({
             onValueChange={onToggleBooster}
             locked={!store.shizuku?.granted}
             lockedHint={store.gameBooster.blocked
-              ? 'Needs Shizuku to change. Tap to turn Samsung’s booster back on by hand'
+              ? 'Needs PRO access to change. Tap to turn Samsung’s booster back on by hand'
               : 'Needs PRO access — set it up in Access'}
             onPressLocked={onBoosterLocked}
             pro
@@ -671,7 +668,6 @@ const styles = StyleSheet.create({
   updateCta: { color: colors.accent2, fontSize: 12, fontWeight: '700', marginTop: 6 },
   masterBusy: { opacity: 0.6 },
   warnLine: { color: colors.warn, fontSize: 12, marginTop: spacing.md },
-  modeHint: { color: colors.textDim, fontSize: 12, marginTop: spacing.sm },
   freeDesc: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginBottom: spacing.md },
   freeRow: { flexDirection: 'row', gap: spacing.md },
   freeBtn: { flex: 1 },

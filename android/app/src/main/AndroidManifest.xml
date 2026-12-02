@@ -82,6 +82,17 @@
         </intent-filter>
       </activity>
 
+      <!-- Invisible for a moment, in its own process, right after CantosHub started Shizuku:
+           Shizuku hands its connection to an app when that app newly shows a screen
+           (ShizukuKickActivity). -->
+      <activity
+          android:name=".ShizukuKickActivity"
+          android:exported="false"
+          android:process=":kick"
+          android:theme="@android:style/Theme.Translucent.NoTitleBar"
+          android:excludeFromRecents="true"
+          android:noHistory="true" />
+
       <service
           android:name=".BoostService"
           android:exported="false"

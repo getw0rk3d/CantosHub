@@ -80,7 +80,15 @@ object ShizukuActions {
   }
 
   fun apply(ctx: Context, profile: JSONObject, cb: (Boolean) -> Unit) =
-    ShizukuManager.submit(ctx, { sh -> sh != null && applyNow(ctx, sh, profile) }, cb)
+    ShizukuManager.submit(ctx, { sh -> sh != null && applyNow(ctx, sh, profile) }, cb) {
+      // A profile with nothing PRO in it (no lower resolution, nothing to freeze) needs no
+      // shell - every boost and every game in Auto used to open one anyway.
+      hasProParts(profile) || profile.optString("packageName", "").let { it.isNotEmpty() && it in suspendedList(ctx) }
+    }
+
+  private fun hasProParts(profile: JSONObject): Boolean =
+    profile.optDouble("resolutionScale", 1.0) in 0.5..0.99 ||
+      jsonStrings(profile.optJSONArray("freezeApps")).isNotEmpty()
 
   fun revert(ctx: Context, cb: (Boolean) -> Unit) =
     ShizukuManager.submit(ctx, { sh -> revertNow(ctx, sh) }, cb) {

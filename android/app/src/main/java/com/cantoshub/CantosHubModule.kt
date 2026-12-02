@@ -630,14 +630,52 @@ class CantosHubModule(private val ctx: ReactApplicationContext) :
     promise.resolve(true)
   }
 
-  /** Paired before: connect again now (switching Wireless debugging on if CantosHub may). */
+  /**
+   * Paired before: connect again now (switching Wireless debugging on if CantosHub may), and
+   * start Shizuku over it when that's switched on. True if PRO is on now.
+   */
   @ReactMethod
   fun reconnectBuiltIn(promise: Promise) {
     Thread {
-      val ok = AdbShell.connect(ctx, force = true)
-      if (ok) MainApplication.onShellReady(ctx)
-      promise.resolve(ok)
+      val r = ProKeeper.bringUp(ctx, force = true, startShizuku = ProKeeper.autoStart(ctx))
+      promise.resolve(r == "shizuku" || r == "builtin" || r == "needsPermission")
     }.start()
+  }
+
+  /**
+   * "Keep PRO on until restart": start the Shizuku app's helper now over CantosHub's own
+   * connection (needs Wi-Fi this once). Resolves what happened (see ProKeeper.bringUp).
+   */
+  @ReactMethod
+  fun startShizukuNow(promise: Promise) {
+    Thread {
+      promise.resolve(ProKeeper.bringUp(ctx, force = true, startShizuku = true))
+    }.start()
+  }
+
+  /** Start Shizuku by itself whenever CantosHub opens (on by default). */
+  @ReactMethod
+  fun setAutoShizuku(on: Boolean, promise: Promise) {
+    ProKeeper.setAutoStart(ctx, on)
+    promise.resolve(true)
+  }
+
+  /** Show or hide the overlay HUD of a running boost, without restarting it. */
+  @ReactMethod
+  fun setBoostOverlay(show: Boolean, promise: Promise) {
+    try {
+      if (BoostService.isRunning) {
+        ctx.startService(
+          Intent(ctx, BoostService::class.java).apply {
+            action = BoostService.ACTION_SET_OVERLAY
+            putExtra(BoostService.EXTRA_OVERLAY, show)
+          },
+        )
+      }
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.reject("BOOST_OVERLAY_ERR", e)
+    }
   }
 
   /** Developer options, scrolled to Wireless debugging where the phone supports it. */
@@ -782,6 +820,13 @@ class CantosHubModule(private val ctx: ReactApplicationContext) :
       b.putBoolean("autoStart", AdbShell.canAutoStart(ctx))
       b.putString("pairing", AdbPairingService.state)
       m.putMap("builtIn", b)
+      // "Keep PRO on until restart": CantosHub starts the Shizuku app's helper itself.
+      val k = Arguments.createMap()
+      k.putBoolean("shizukuInstalled", ProKeeper.shizukuInstalled(ctx))
+      k.putBoolean("autoStart", ProKeeper.autoStart(ctx))
+      k.putBoolean("shizukuAsleep", ProKeeper.shizukuInstalled(ctx) && ShizukuManager.shizukuAppAsleep(ctx))
+      k.putString("state", ProKeeper.state)
+      m.putMap("keeper", k)
       promise.resolve(m)
     } catch (e: Exception) {
       promise.reject("SHIZUKU_STATUS_ERR", e)

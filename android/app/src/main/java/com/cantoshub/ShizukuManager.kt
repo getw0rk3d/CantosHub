@@ -106,10 +106,18 @@ object ShizukuManager {
 
   private fun withService(ctx: Context, cb: (IUserService?) -> Unit) {
     val current = synchronized(lock) { service }
-    if (current != null) {
+    val alive = try {
+      current?.asBinder()?.pingBinder() == true
+    } catch (e: Exception) {
+      false
+    }
+    if (current != null && alive) {
       cb(current)
       return
     }
+    // Its process died (Shizuku stopped and restarted, or Android killed it): bind a new one
+    // instead of handing out a dead service that fails every command.
+    if (current != null) synchronized(lock) { if (service === current) service = null }
     if (!shizukuGranted()) {
       cb(null)
       return
@@ -161,14 +169,97 @@ object ShizukuManager {
       svc = s
       latch.countDown()
     }
-    latch.await(10_000, TimeUnit.MILLISECONDS)
+    if (!latch.await(10_000, TimeUnit.MILLISECONDS)) {
+      // The service never started, so its callback never comes: "binding" stayed true for good
+      // and every later command waited the full 10 s for nothing. Let go, and run commands
+      // directly in Shizuku for a while (execInShizuku).
+      synchronized(lock) {
+        pending.clear() // only this worker thread ever waits here
+        binding = false
+      }
+      serviceDownUntil = System.currentTimeMillis() + SERVICE_RETRY_MS
+    }
     return svc
+  }
+
+  private const val SERVICE_RETRY_MS = 5 * 60_000L
+  @Volatile private var serviceDownUntil = 0L
+
+  /** Shizuku (re)started: its user service may start now. */
+  fun onShizukuChanged() {
+    serviceDownUntil = 0L
+  }
+
+  /**
+   * The Shizuku APP (not its helper) is switched off or asleep. Samsung puts apps nobody opens
+   * "to sleep" (disabled until used) - and with CantosHub starting Shizuku itself, nobody opens
+   * the Shizuku app. Its helper runs fine, but a user service can't start then ("provider is
+   * null": it reaches the helper through the app) and quits at once.
+   */
+  fun shizukuAppAsleep(ctx: Context): Boolean = try {
+    when (ctx.packageManager.getApplicationEnabledSetting(ProKeeper.SHIZUKU_PKG)) {
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED,
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      -> true
+      else -> false
+    }
+  } catch (e: Exception) {
+    false
+  }
+
+  // Shizuku's own newProcess: runs a command right inside the Shizuku helper, without the
+  // Shizuku app. The API keeps it private (it prefers user services), so it's reached by name.
+  private val newProcess: java.lang.reflect.Method? by lazy {
+    try {
+      Shizuku::class.java.getDeclaredMethod(
+        "newProcess",
+        Array<String>::class.java,
+        Array<String>::class.java,
+        String::class.java,
+      ).apply { isAccessible = true }
+    } catch (e: Throwable) {
+      null
+    }
+  }
+
+  private val killer = Executors.newSingleThreadScheduledExecutor { r ->
+    Thread(r, "cantoshub-shizuku-watchdog").apply { isDaemon = true }
+  }
+
+  /** Same output as UserService.exec ("ERR: " in front when it exits non-zero); null on failure. */
+  private fun execInShizuku(command: List<String>, timeoutMs: Long = 60_000): String? {
+    val m = newProcess ?: return null
+    return try {
+      val p = m.invoke(null, command.toTypedArray(), null, null) as Process
+      // A command that never ends must not hold up every command queued after it.
+      val watchdog = killer.schedule({ p.destroy() }, timeoutMs, TimeUnit.MILLISECONDS)
+      try {
+        val err = StringBuilder()
+        val errReader = Thread {
+          try {
+            err.append(p.errorStream.bufferedReader().readText())
+          } catch (e: Exception) {
+          }
+        }.apply { start() }
+        val out = p.inputStream.bufferedReader().readText()
+        errReader.join(5_000)
+        val code = p.waitFor()
+        val combined = (out + err).trim()
+        if (code != 0) "ERR: $combined" else combined
+      } finally {
+        watchdog.cancel(false)
+      }
+    } catch (e: Throwable) {
+      null
+    }
   }
 
   /**
    * Where commands go: the Shizuku service (granted, or our own service still alive after the
-   * Shizuku server stopped), else the built-in connection - connecting it first if it's paired
-   * (AdbShell rate-limits the tries). Null when neither is there. Worker only (it blocks).
+   * Shizuku server stopped); straight into Shizuku when that service can't start; else the
+   * built-in connection - connecting it first if it's paired and CantosHub is on screen
+   * (AdbShell rate-limits the tries). Null when none is there. Worker only (it blocks).
    */
   private fun awaitShell(ctx: Context): ((List<String>) -> String?)? {
     val cached = synchronized(lock) { service }
@@ -177,7 +268,9 @@ object ShizukuManager {
     } catch (e: Exception) {
       false
     }
-    if (shizukuGranted() || cachedAlive) {
+    val granted = shizukuGranted()
+    val serviceCanStart = granted && System.currentTimeMillis() > serviceDownUntil && !shizukuAppAsleep(ctx)
+    if (cachedAlive || serviceCanStart) {
       awaitService(ctx)?.let { svc ->
         return { cmd ->
           try {
@@ -188,9 +281,18 @@ object ShizukuManager {
         }
       }
     }
+    if (granted && newProcess != null) {
+      if (!loggedDirect) {
+        loggedDirect = true
+        android.util.Log.i("CantosHubPro", "commands run in Shizuku directly (its user service can't start)")
+      }
+      return { cmd -> execInShizuku(cmd) }
+    }
     if (AdbShell.connect(ctx)) return { cmd -> AdbShell.exec(ctx, cmd) }
     return null
   }
+
+  @Volatile private var loggedDirect = false
 
   private fun execNow(ctx: Context, command: List<String>): String? = awaitShell(ctx)?.invoke(command)
 
@@ -200,6 +302,16 @@ object ShizukuManager {
     worker.execute {
       val out = execNow(ctx, command)
       deliver(Runnable { cb(out) })
+    }
+  }
+
+  /** Run [block] on the shell queue after every command already asked for. */
+  fun afterQueued(block: () -> Unit) {
+    worker.execute {
+      try {
+        block()
+      } catch (e: Exception) {
+      }
     }
   }
 

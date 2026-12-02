@@ -80,7 +80,7 @@ export function usePermissionGuide(onChanged: () => void) {
       if (st[k]) {
         const rest = missing(st, k);
         if (!rest.length) {
-          Alert.alert('All set ✓', 'CantosHub has everything it needs. Shizuku stays optional for the PRO extras.');
+          Alert.alert('All set ✓', 'CantosHub has everything it needs. PRO access stays optional, for the PRO extras.');
         } else {
           Alert.alert(`${GUIDE_STEPS[k].label} is on ✓`, `Next: ${GUIDE_STEPS[rest[0]].label}.`, [
             { text: 'Later', style: 'cancel' },
@@ -98,7 +98,7 @@ export function usePermissionGuide(onChanged: () => void) {
       }
     });
     return () => sub.remove();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [onChanged, explain, open]);
 
   /** Start (or resume) the guide from the first missing permission. */
@@ -111,6 +111,6 @@ export function usePermissionGuide(onChanged: () => void) {
       return;
     }
     explain(rest[0], rest.length);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [explain]);
 }

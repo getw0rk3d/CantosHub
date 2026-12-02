@@ -28,23 +28,27 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // ShizukuKickActivity's ":kick" process only shows a window for a moment: no React Native,
+    // no PRO watchers there.
+    if (!isMainProcess()) return
     loadReactNative(this)
     AdbShell.init(this)
-    // Shizuku came back (or was already running).
+    ProKeeper.init(this)
+    // Shizuku came back (or was already running): catch up on owed work through it.
     try {
       Shizuku.addBinderReceivedListenerSticky { onShellReady(this) }
     } catch (e: Exception) { }
-    // The built-in connection isn't opened here: it connects only when a command needs it
-    // (each connection pops Android's "Wireless debugging connected" alert). Only work that's
-    // owed - a stuck top bar, a boost's leftovers - runs now, and that connects by itself.
-    if (AdbShell.isPaired(this)) onShellReady(this)
+    // The built-in connection is never opened from here (or anywhere in the background): each
+    // connection pops Android's "Wireless debugging connected" alert. It connects when
+    // CantosHub's screen opens (MainActivity -> ProKeeper), and owed work runs then.
     watchWifi()
   }
 
   /**
-   * Wireless debugging switches itself off when Wi-Fi drops. When Wi-Fi comes back, catch up
-   * on owed work only - not a reconnect on every Wi-Fi blip (mesh roaming made the alert pop
-   * again and again).
+   * Wireless debugging switches itself off when the phone leaves its Wi-Fi. Only the app's PRO
+   * status follows the network here: no reconnect and no PRO work when Wi-Fi comes back - that
+   * switched Wireless debugging on again from the background and popped Android's alert (or its
+   * "Allow on this network?" dialog) every time the phone joined another Wi-Fi.
    */
   private fun watchWifi() {
     try {
@@ -55,7 +59,6 @@ class MainApplication : Application(), ReactApplication {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
           val wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
           val paired = AdbShell.isPaired(this@MainApplication)
-          if (paired && wifi && !onWifi) onShellReady(this@MainApplication)
           if (paired && !wifi && onWifi) leftWifi()
           if (paired && wifi != onWifi) AdbShell.onChange?.invoke() // the app's PRO status follows
           onWifi = wifi
@@ -76,6 +79,19 @@ class MainApplication : Application(), ReactApplication {
         }
       })
     } catch (e: Exception) { }
+  }
+
+  private fun isMainProcess(): Boolean {
+    val name = try {
+      if (android.os.Build.VERSION.SDK_INT >= 28) {
+        getProcessName()
+      } else {
+        java.io.File("/proc/self/cmdline").readText().trim { it <= ' ' || it == '\u0000' }
+      }
+    } catch (e: Exception) {
+      null
+    }
+    return name == null || name == packageName
   }
 
   companion object {

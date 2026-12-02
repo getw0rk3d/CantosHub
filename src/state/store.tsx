@@ -26,6 +26,7 @@ import {
   KidsConfig,
   GameBoosterStatus,
   PermissionStatus,
+  ProBringUp,
   ShizukuStatus,
   TOGGLE_PERMISSION,
 } from '../native/CantosHub';
@@ -148,6 +149,10 @@ type Store = {
   shizuku: ShizukuStatus | null;
   refreshShizuku: () => Promise<void>;
   requestShizuku: () => Promise<void>;
+  /** Start the Shizuku app's helper over CantosHub's own connection: PRO until restart. */
+  startShizukuNow: () => Promise<ProBringUp>;
+  /** Start Shizuku by itself whenever CantosHub opens. */
+  setAutoShizuku: (on: boolean) => Promise<void>;
 
   gameBooster: GameBoosterStatus | null;
   refreshGameBooster: () => Promise<void>;
@@ -266,6 +271,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await refreshShizuku();
     }
   }, [refreshShizuku]);
+
+  const startShizukuNow = useCallback(async (): Promise<ProBringUp> => {
+    try {
+      return await CantosHub.startShizukuNow();
+    } catch {
+      return 'failed';
+    } finally {
+      await refreshShizuku();
+    }
+  }, [refreshShizuku]);
+
+  const setAutoShizuku = useCallback(
+    async (on: boolean) => {
+      await CantosHub.setAutoShizuku(on).catch(() => {});
+      await refreshShizuku();
+    },
+    [refreshShizuku],
+  );
 
   const refreshGameBooster = useCallback(async () => {
     try {
@@ -516,6 +539,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setBoostState({ running: true, auto: false, profileId: profile.id, game: null });
   }, [startBoost]);
 
+  // Mode switches reach a running boost right away. The Boost tab said "Stop & start a boost to
+  // apply mode changes" and kept boosting the old way while already showing the new mode.
+  const setAutoModeLive = useCallback((v: boolean) => {
+    setAutoMode(v);
+    autoRef.current = v;
+    (async () => {
+      try {
+        if (!(await CantosHub.isBoostRunning())) return;
+        // Started again in the new mode (the service undoes the old one first), no Free RAM.
+        if (v) await CantosHub.startAutoBoost(profilesRef.current, overlayRef.current, false);
+        else await CantosHub.startBoost(activeRef.current, overlayRef.current, false);
+        setBoostRunning(true);
+        setBoostState({ running: true, auto: v, profileId: v ? null : activeRef.current.id, game: null });
+      } catch {
+        // the next syncBoost shows what's really running
+      }
+    })();
+  }, []);
+
+  const setShowOverlayLive = useCallback((v: boolean) => {
+    setShowOverlay(v);
+    overlayRef.current = v;
+    CantosHub.setBoostOverlay(v).catch(() => {}); // no-op without a running boost
+  }, []);
+
   const toggle = useCallback(
     async (key: ToggleKey, value: boolean, profileId?: string) => {
       // No direct settings write: after a Stop from the notification or tile the app still
@@ -740,13 +788,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     shizuku,
     refreshShizuku,
     requestShizuku,
+    startShizukuNow,
+    setAutoShizuku,
     gameBooster,
     refreshGameBooster,
     blockGameBooster,
     autoMode,
-    setAutoMode,
+    setAutoMode: setAutoModeLive,
     showOverlay,
-    setShowOverlay,
+    setShowOverlay: setShowOverlayLive,
     freeRamOnBoost,
     setFreeRamOnBoost,
     update,
